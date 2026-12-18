@@ -77,6 +77,17 @@ public class CallsBtTest {
     }
 
     @Test
+    public void theComputersOwnStateIsNotAnsweredWithAnError() throws Exception {
+        CallsFakes.Rig r = rig();
+        CallsFakes.Computer pc = join(r);
+        // otsvetd tells its side of a pairing (btpair.rs): an error back was taken for the next check's answer.
+        assertNull(r.hub.bt(pc, FP, true, new JSONObject("{\"t\":\"calls_bt\",\"state\":\"bonded\"}")));
+        assertNull(r.hub.bt(pc, FP, true, new JSONObject("{\"t\":\"calls_bt\",\"state\":\"connected\",\"hfp\":true}")));
+        assertTrue(pc.got.toString(), pc.got.isEmpty());
+        assertTrue(r.radio.did.toString(), r.radio.did.isEmpty());
+    }
+
+    @Test
     public void alreadyBondedIsSaidAtOnce() throws Exception {
         CallsFakes.Rig r = rig();
         r.radio.bonded.add(ADDR);

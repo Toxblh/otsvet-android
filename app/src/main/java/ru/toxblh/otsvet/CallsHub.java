@@ -330,6 +330,11 @@ final class CallsHub {
         }
         CallsWire.Bt b = CallsWire.bt(msg);
         CallsBt.Out out = sub.bt;
+        if (b.what == null) {
+            // The computer's own word on its side of a pairing (bonded, connected): told, nothing asked. Answered with
+            // an error it would be taken for the answer to the check that follows.
+            return null;
+        }
         if ("check".equals(b.what)) {
             // A computer paired with this phone another way tells its adapter here (PROTOCOL.md 5).
             if (b.addr != null) consent.setAdapter(fp, b.addr);
