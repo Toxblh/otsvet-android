@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'ru.toxblh.otsvet'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'ru.toxblh.otsvet'
+        // Android 8.0: notification channels, the telecom calls a computer's answer and decline need
+        // (acceptRingingCall from 8.0, endCall from 9) and getSystemService(Class) everywhere.
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 100
+        versionName = '0.1.0'
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    buildTypes {
+        // The debug build beside a release on the same phone (ru.toxblh.otsvet.dev): its own key, pins and id.
+        debug {
+            applicationIdSuffix = '.dev'
+            versionNameSuffix = '-dev'
+        }
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+// javac and the JVM tests on JDK 17 whatever JDK runs Gradle (a newer one fails in JdkImageTransform).
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+dependencies {
+    // JVM tests of the logic that needs no device (./gradlew testDebugUnitTest); org.json is the real one, as
+    // Android's is only a stub there.
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+    // What the phone sends checked against protocol/schema: a draft 2020-12 validator.
+    testImplementation 'com.networknt:json-schema-validator:1.5.9'
+}
