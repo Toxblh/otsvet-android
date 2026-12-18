@@ -1,0 +1,56 @@
+name: Release
+
+# A tag v* builds both variants: Store (an AAB for the store and an APK) and Full (an APK, with Shizuku). Signed when
+# the OTSVET_KEYSTORE_* secrets are set, else unsigned and named so. They go on a draft release, published by hand;
+# nothing is uploaded to any store.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests
+        run: ./gradlew --no-daemon testStoreReleaseUnitTest testFullReleaseUnitTest
+      - name: Build
+        run: ./gradlew --no-daemon assembleStoreRelease bundleStoreRelease assembleFullRelease
+      - name: Sign
+        id: sign
+        env:
+          OTSVET_KEYSTORE_B64: ${{ secrets.OTSVET_KEYSTORE_B64 }}
+          OTSVET_KEYSTORE_PASSWORD: ${{ secrets.OTSVET_KEYSTORE_PASSWORD }}
+          OTSVET_KEY_ALIAS: ${{ secrets.OTSVET_KEY_ALIAS }}
+          OTSVET_KEY_PASSWORD: ${{ secrets.OTSVET_KEY_PASSWORD }}
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+        run: .github/scripts/sign.sh
+      - name: Draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ steps.sign.outputs.signed }}
+        run: |
+          note="Store: the variant for app stores (no contacts or call log permission, no Shizuku). Full: everything, with the experimental voice over Wi-Fi through Shizuku."
+          if [ "$SIGNED" != yes ]; then
+            note="$note
+
+          These files are UNSIGNED: the signing secrets were not set. Sign them before installing or publishing."
+          fi
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" --draft --title "Otsvet for Android $GITHUB_REF_NAME" --notes "$note"
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+      - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        with:
+          name: otsvet-android-release
+          path: dist/
