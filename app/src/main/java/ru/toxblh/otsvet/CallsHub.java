@@ -331,6 +331,8 @@ final class CallsHub {
         CallsWire.Bt b = CallsWire.bt(msg);
         CallsBt.Out out = sub.bt;
         if ("check".equals(b.what)) {
+            // A computer paired with this phone another way tells its adapter here (PROTOCOL.md 5).
+            if (b.addr != null) consent.setAdapter(fp, b.addr);
             bt.check(consent.adapter(fp), out);
         } else if ("pair".equals(b.what) && b.addr != null) {
             consent.setAdapter(fp, b.addr);
