@@ -254,7 +254,7 @@ final class VoiceEngine {
     private AudioRecord downlink(AudioFormat format) throws Exception {
         int mode = redirectMode();
         AudioAttributes.Builder ab = new AudioAttributes.Builder();
-        AudioAttributes.Builder.class.getMethod("setInternalCapturePreset", int.class).invoke(ab, 9 /* VOICE_DOWNLINK */);
+        AudioAttributes.Builder.class.getMethod("setInternalCapturePreset", int.class).invoke(ab, 3 /* MediaRecorder.AudioSource.VOICE_DOWNLINK */);
         AudioRecord.Builder rb = new AudioRecord.Builder()
                 .setAudioFormat(format)
                 .setBufferSizeInBytes(FRAME_BYTES * 8);
