@@ -639,6 +639,16 @@ final class CallsHub {
         return CallsWire.voiceReady(call, mine, keyDown, keyUp);
     }
 
+    /**
+     * The person took the call back on the phone (its button, or held to the ear): the voice over Otsvet ends and
+     * the computer is told {@code phone}, so that it lets the call's sound stay on the phone.
+     */
+    synchronized void voiceToPhone(String how) {
+        if (voiceNow == null) return;
+        log.line("calls: the call's voice is taken back to the phone (" + how + ")");
+        voiceEnd("phone");
+    }
+
     private static String cut(String s, int max) {
         return s.length() <= max ? s : s.substring(0, max);
     }

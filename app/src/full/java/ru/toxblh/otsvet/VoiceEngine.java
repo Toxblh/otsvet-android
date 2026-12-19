@@ -37,8 +37,8 @@ final class VoiceEngine {
     /** The play-out's own buffer: about 40 ms, as the protocol says. */
     private static final int PLAY_BUFFER = FRAME_BYTES * 2;
 
-    private final Context context;
-    private final AudioManager audio;
+    final Context context;
+    final AudioManager audio;
     private volatile Session session;
     private volatile String last = "idle";
 
@@ -47,8 +47,11 @@ final class VoiceEngine {
         audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
     }
 
-    /** The shell's own identity: AppOps and the audio server check the package against the process's uid. */
-    @SuppressLint({"PrivateApi", "DiscouragedPrivateApi"})
+    /**
+     * The shell's own identity: AppOps and the audio server check the package against the process's uid. The
+     * attribution source is asked for by Android 12 and later only.
+     */
+    @SuppressLint({"PrivateApi", "DiscouragedPrivateApi", "NewApi"})
     static Context shellContext(Context given) {
         Context base = given;
         if (base == null) {
@@ -150,6 +153,10 @@ final class VoiceEngine {
         volatile long sent;
         volatile long heard;
         volatile String failure;
+        /** The handset kept quiet (CALL_REDIRECT) by this session: given back (NORMAL) when it ends. */
+        volatile boolean quieted;
+        volatile int requieted;
+        Thread keep;
 
         Session(InetAddress peer, int peerPort, byte[] keyDown, byte[] keyUp) throws Exception {
             this.peer = peer;
@@ -159,7 +166,8 @@ final class VoiceEngine {
         }
 
         String counts() {
-            return "sent " + sent + ", heard " + heard + (failure == null ? "" : ", " + failure);
+            return "sent " + sent + ", heard " + heard + ", handset " + (quieted ? "quiet" : "not quieted")
+                    + (requieted > 0 ? " (again " + requieted + "x)" : "") + (failure == null ? "" : ", " + failure);
         }
 
         void open() throws Exception {
@@ -176,6 +184,47 @@ final class VoiceEngine {
             up = new Thread(this::playUp, "otsvet-voice-up");
             down.start();
             up.start();
+            if (audio.getMode() == AudioManager.MODE_IN_CALL) {
+                quiet();
+                keep = new Thread(this::keepQuiet, "otsvet-voice-quiet");
+                keep.start();
+            }
+        }
+
+        /**
+         * The phone's own handset and microphone out of the call while its voice goes to the computer: the audio mode
+         * CALL_REDIRECT (5). The interception alone leaves the microphone in the call and, on Bluetooth hands-free, the
+         * far end's voice there too. The mode is this process's while it holds it: the audio service gives it back
+         * when the process ends, and {@link #close} gives it back with NORMAL (never IN_CALL: that would keep the
+         * phone in a call's mode after the call).
+         */
+        @SuppressLint("WrongConstant")
+        private void quiet() {
+            try {
+                audio.setMode(5 /* MODE_CALL_REDIRECT */);
+                quieted = audio.getMode() == 5;
+            } catch (RuntimeException e) {
+                quieted = false;
+                failure = "quiet: " + cause(e);
+            }
+        }
+
+        /** Telecom sets IN_CALL again on its own (a route change, a hold): the handset is quieted again. */
+        private void keepQuiet() {
+            while (running) {
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                if (!running) return;
+                int m = audio.getMode();
+                if (m == AudioManager.MODE_NORMAL) return;
+                if (m == AudioManager.MODE_IN_CALL && quieted) {
+                    quiet();
+                    requieted++;
+                }
+            }
         }
 
         /** The far end's voice, frame by frame, to the computer. */
@@ -222,6 +271,21 @@ final class VoiceEngine {
 
         void close() {
             running = false;
+            if (keep != null) {
+                keep.interrupt();
+                try {
+                    keep.join(700);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            if (quieted) {
+                try {
+                    audio.setMode(AudioManager.MODE_NORMAL);
+                } catch (RuntimeException ignored) {
+                    // The process's end gives the mode back as well.
+                }
+            }
             if (socket != null) socket.close();
             if (record != null) {
                 try {
@@ -250,8 +314,8 @@ final class VoiceEngine {
      * The call's downlink as AudioManager builds it ({@code getCallDownlinkExtractionAudioRecord}), with this
      * process's context so that the record is the shell's: AudioManager's own call would take the default identity.
      */
-    @SuppressLint({"PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi"})
-    private AudioRecord downlink(AudioFormat format) throws Exception {
+    @SuppressLint({"PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi", "MissingPermission"})
+    AudioRecord downlink(AudioFormat format) throws Exception {
         int mode = redirectMode();
         AudioAttributes.Builder ab = new AudioAttributes.Builder();
         AudioAttributes.Builder.class.getMethod("setInternalCapturePreset", int.class).invoke(ab, 3 /* MediaRecorder.AudioSource.VOICE_DOWNLINK */);
@@ -271,7 +335,7 @@ final class VoiceEngine {
 
     /** The call's uplink ({@code getCallUplinkInjectionAudioTrack}), the shell's as above. */
     @SuppressLint({"PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi", "WrongConstant"})
-    private AudioTrack uplink(AudioFormat format) throws Exception {
+    AudioTrack uplink(AudioFormat format) throws Exception {
         int mode = redirectMode();
         AudioAttributes.Builder ab = new AudioAttributes.Builder()
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH);

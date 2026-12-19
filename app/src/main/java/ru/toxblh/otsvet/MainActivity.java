@@ -123,6 +123,14 @@ public class MainActivity extends Activity {
         list.addView(text(why == null ? getString(R.string.voice_ready) : getString(R.string.voice_not_ready, why),
                 13, false));
         list.addView(text(getString(R.string.voice_about), 13, false));
+        if (link.on()) {
+            Switch ear = new Switch(this);
+            ear.setText(R.string.voice_ear);
+            ear.setChecked(link.earOn());
+            ear.setOnCheckedChangeListener((b, checked) -> link.setEarOn(checked));
+            list.addView(ear);
+            list.addView(text(getString(R.string.voice_ear_about), 13, false));
+        }
     }
 
     private void heading(int res) {

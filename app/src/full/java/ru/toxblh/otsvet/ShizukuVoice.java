@@ -21,6 +21,7 @@ import rikka.shizuku.Shizuku;
  */
 final class ShizukuVoice implements VoiceLink {
     private static final String PREF = "voice_over_otsvet";
+    private static final String EAR = "voice_ear";
     private static final int ASK = 4701;
 
     private final Context context;
@@ -29,6 +30,7 @@ final class ShizukuVoice implements VoiceLink {
     private volatile Boolean interceptable;
     private volatile Changed changed = () -> { };
     private CountDownLatch bound = new CountDownLatch(1);
+    private final VoiceHandback handback;
 
     private final Shizuku.UserServiceArgs args;
 
@@ -61,6 +63,7 @@ final class ShizukuVoice implements VoiceLink {
     ShizukuVoice(Context context) {
         this.context = context;
         prefs = context.getSharedPreferences("otsvet", Context.MODE_PRIVATE);
+        handback = new VoiceHandback(context);
         args = new Shizuku.UserServiceArgs(new ComponentName(context.getPackageName(), VoiceUserService.class.getName()))
                 .daemon(false)
                 .processNameSuffix("voice")
@@ -157,11 +160,14 @@ final class ShizukuVoice implements VoiceLink {
         IOtsvetVoice s = service;
         if (s == null && bound.await(3, TimeUnit.SECONDS)) s = service;
         if (s == null) throw new IllegalStateException(why() == null ? "Shizuku's service is not up" : why());
-        return s.start(host, port, keyDown, keyUp);
+        int port2 = s.start(host, port, keyDown, keyUp);
+        handback.begin(earOn());
+        return port2;
     }
 
     @Override
     public void stop() {
+        handback.end();
         IOtsvetVoice s = service;
         if (s == null) return;
         try {
@@ -180,6 +186,21 @@ final class ShizukuVoice implements VoiceLink {
         } catch (RemoteException | RuntimeException e) {
             return "the service is gone";
         }
+    }
+
+    @Override
+    public void onToPhone(ToPhone t) {
+        handback.onToPhone(t);
+    }
+
+    @Override
+    public boolean earOn() {
+        return prefs.getBoolean(EAR, true);
+    }
+
+    @Override
+    public void setEarOn(boolean on) {
+        prefs.edit().putBoolean(EAR, on).apply();
     }
 
     @Override

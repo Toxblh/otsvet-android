@@ -33,4 +33,16 @@ interface VoiceLink {
     }
 
     void onChanged(Changed c);
+
+    /** The person takes the call back on the phone while its voice is on a computer: {@code how} for the log. */
+    interface ToPhone {
+        void toPhone(String how);
+    }
+
+    void onToPhone(ToPhone t);
+
+    /** "Held to the ear, the call comes back to the phone": on by default. */
+    boolean earOn();
+
+    void setEarOn(boolean on);
 }

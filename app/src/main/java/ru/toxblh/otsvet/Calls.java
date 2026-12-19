@@ -78,6 +78,7 @@ final class Calls {
             VoiceLink voice = VoiceLinks.create(c);
             if (voice != null) {
                 made.voiceLink(voice);
+                voice.onToPhone(made::voiceToPhone);
                 voice.onChanged(() -> {
                     made.voiceChanged();
                     Otsvet.changed();

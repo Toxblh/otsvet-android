@@ -246,6 +246,9 @@ public class CallsHubTest {
         @Override public void setOn(android.app.Activity from, boolean on) { }
         @Override public boolean on() { return true; }
         @Override public void onChanged(Changed c) { }
+        @Override public void onToPhone(ToPhone t) { }
+        @Override public boolean earOn() { return true; }
+        @Override public void setEarOn(boolean on) { }
     }
 
     private static JSONObject pcmStart(String call) throws Exception {
@@ -320,6 +323,30 @@ public class CallsHubTest {
         assertNotNull(pc.got.toString(), stopped);
         assertEquals("call_ended", stopped.getString("reason"));
         assertEquals(Collections.emptyList(), ProtocolSchema.errors("call_voice", stopped.toString()));
+    }
+
+    /** Taken back on the phone: the link stopped, the computer told phone; nothing more when no voice runs. */
+    @Test
+    public void voiceTakenBackToThePhone() throws Exception {
+        CallsFakes.Rig r = new CallsFakes.Rig().on(FP);
+        FakeVoice v = new FakeVoice();
+        r.hub.voiceLink(v);
+        CallsFakes.Computer pc = new CallsFakes.Computer();
+        r.hub.joined(pc, FP, true, pc);
+        r.hub.phone(OFFHOOK);
+        String call = callId(pc);
+        r.hub.voice(pc, FP, true, "192.0.2.1", pcmStart(call));
+        pc.got.clear();
+        r.hub.voiceToPhone("its button");
+        assertEquals("stop", v.did.get(v.did.size() - 1));
+        JSONObject stopped = null;
+        for (JSONObject m : pc.got) if ("call_voice".equals(m.optString("t"))) stopped = m;
+        assertNotNull(pc.got.toString(), stopped);
+        assertEquals("phone", stopped.getString("reason"));
+        assertEquals(Collections.emptyList(), ProtocolSchema.errors("call_voice", stopped.toString()));
+        int n = v.did.size();
+        r.hub.voiceToPhone("held to the ear");
+        assertEquals(n, v.did.size());
     }
 
     /** stop from the computer, and the computer leaving, stop the link. */

@@ -67,4 +67,10 @@
     <string name="voice_about">Without Bluetooth: the far end\'s voice goes to the computer and its microphone into the call. Needs Shizuku running and a modem that allows it.</string>
     <string name="reports_switch">Send anonymous error reports</string>
     <string name="reports_about">When something fails (a crash, the voice that did not start), what went wrong goes to the developers: the app’s version, Android and the model, the state of calls and the voice, the last log lines. Numbers, names and addresses are taken out first.</string>
+    <string name="voice_channel">Voice of a call on the computer</string>
+    <string name="voice_on_computer">A call\'s voice is on the computer</string>
+    <string name="voice_on_computer_text">The phone\'s handset and microphone are quiet. Hold the phone to your ear or press the button to take the call back.</string>
+    <string name="voice_take">Take on the phone</string>
+    <string name="voice_ear">Held to the ear, the call comes back to the phone</string>
+    <string name="voice_ear_about">While a call\'s voice is on the computer, the phone\'s handset and microphone are quiet. Holding the phone to your ear with the screen on takes the call back to it; so does the button in the notification.</string>
 </resources>
