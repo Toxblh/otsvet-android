@@ -187,7 +187,7 @@ public class CallsSetupTest {
             else assertEquals(n, "cannot", e.getString("code"));
         }
         assertEquals("[decline]", r.phone.did.toString());
-        assertEquals("not_allowed", r.hub.voice(FP, true).getString("code"));
+        assertEquals("not_allowed", r.hub.voice(new Object(), FP, true, "192.0.2.1", CallsFakes.example("call_voice", "start")).getString("code"));
         assertEquals("not_allowed", r.hub.bt(pc, FP, true, CallsFakes.example("calls_bt", "pair")).getString("code"));
         assertFalse(r.hub.btBegin(FP));
         assertTrue(r.radio.did.isEmpty());

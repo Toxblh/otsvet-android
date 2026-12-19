@@ -60,4 +60,9 @@
     <string name="pair_channel">Запити на підключення</string>
     <string name="pair_title">%s хоче підключитися</string>
     <string name="pair_type_code">Введіть цей код на %s:</string>
+    <string name="voice_group">Голос через Wi-Fi (експеримент)</string>
+    <string name="voice_switch">Передавати голос дзвінка через Отсвет (Shizuku)</string>
+    <string name="voice_ready">Готово: комп\'ютер у режимі «голос» може взяти голос дзвінка через Wi-Fi.</string>
+    <string name="voice_not_ready">Не готово: %1$s.</string>
+    <string name="voice_about">Без Bluetooth: голос співрозмовника йде на комп\'ютер, а його мікрофон — у дзвінок. Потрібні запущений Shizuku і модем, який це дозволяє.</string>
 </resources>

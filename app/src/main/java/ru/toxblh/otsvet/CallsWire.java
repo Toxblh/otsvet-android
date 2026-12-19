@@ -148,6 +148,28 @@ final class CallsWire {
         return s.substring(0, end);
     }
 
+    /** {@code call_voice} {@code ready}: this end's port, the two keys, plain samples down. */
+    static JSONObject voiceReady(String call, int port, byte[] keyDown, byte[] keyUp) {
+        try {
+            java.util.Base64.Encoder b = java.util.Base64.getEncoder();
+            return new JSONObject().put("t", "call_voice").put("state", "ready").put("id", call).put("port", port)
+                    .put("crypt", "aes-128-gcm").put("key", b.encodeToString(keyDown))
+                    .put("key_up", b.encodeToString(keyUp))
+                    .put("audio", new JSONObject().put("codec", "audio/pcm").put("rate", 16000).put("channels", 1)
+                            .put("frame_ms", 20));
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    static JSONObject voiceStopped(String reason) {
+        try {
+            return new JSONObject().put("t", "call_voice").put("state", "stopped").put("reason", reason);
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
     static JSONObject error(String code, String what, String detail) {
         try {
             JSONObject e = new JSONObject().put("t", "error").put("code", code).put("for", what);

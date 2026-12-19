@@ -275,7 +275,7 @@ final class ControlServer {
                     case "calls_bt":
                     case "contacts":
                     case "call_voice": {
-                        JSONObject no = calls(conn, fp, name, t, msg);
+                        JSONObject no = calls(conn, fp, name, host, t, msg);
                         if (no != null) send(out, no);
                         break;
                     }
@@ -301,7 +301,7 @@ final class ControlServer {
     }
 
     /** A calls message (PROTOCOL.md 5) from a paired computer: the error to answer with, or null. */
-    private JSONObject calls(Conn conn, String fp, String name, String t, JSONObject msg) {
+    private JSONObject calls(Conn conn, String fp, String name, String host, String t, JSONObject msg) {
         CallsHub calls = Calls.hub(context);
         if (calls == null) return CallsWire.error("not_allowed", t, "This device makes no phone calls.");
         switch (t) {
@@ -317,7 +317,7 @@ final class ControlServer {
             case "contacts":
                 return calls.contacts(conn, fp, true, msg);
             default:
-                return calls.voice(fp, true);
+                return calls.voice(conn, fp, true, host, msg);
         }
     }
 

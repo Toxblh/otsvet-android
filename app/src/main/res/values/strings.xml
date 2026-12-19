@@ -60,4 +60,9 @@
     <string name="pair_channel">Connection requests</string>
     <string name="pair_title">%s wants to connect</string>
     <string name="pair_type_code">Type this code on %s:</string>
+    <string name="voice_group">Voice over Wi-Fi (experimental)</string>
+    <string name="voice_switch">Carry the call\'s voice over Otsvet (Shizuku)</string>
+    <string name="voice_ready">Ready: a computer in “voice” can take the call\'s voice over Wi-Fi.</string>
+    <string name="voice_not_ready">Not ready: %1$s.</string>
+    <string name="voice_about">Without Bluetooth: the far end\'s voice goes to the computer and its microphone into the call. Needs Shizuku running and a modem that allows it.</string>
 </resources>

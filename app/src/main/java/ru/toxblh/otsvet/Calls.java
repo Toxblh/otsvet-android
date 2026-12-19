@@ -70,6 +70,14 @@ final class Calls {
                 made.bookChanged();
                 MAIN.postDelayed(made::bookDue, CallsHub.BOOK_EVERY_MS + 1000);
             });
+            VoiceLink voice = VoiceLinks.create(c);
+            if (voice != null) {
+                made.voiceLink(voice);
+                voice.onChanged(() -> {
+                    made.voiceChanged();
+                    Otsvet.changed();
+                });
+            }
             hub = made;
             return made;
         }

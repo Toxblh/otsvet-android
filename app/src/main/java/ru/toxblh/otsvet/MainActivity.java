@@ -100,6 +100,25 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    /** The full build's voice over Otsvet (Shizuku): a switch and why it is not ready. */
+    private void voiceRow(CallsHub hub) {
+        VoiceLink link = hub.voiceLink();
+        if (link == null) return;
+        heading(R.string.voice_group);
+        Switch on = new Switch(this);
+        on.setText(R.string.voice_switch);
+        on.setChecked(link.on());
+        on.setOnCheckedChangeListener((b, checked) -> {
+            link.setOn(this, checked);
+            render();
+        });
+        list.addView(on);
+        String why = link.why();
+        list.addView(text(why == null ? getString(R.string.voice_ready) : getString(R.string.voice_not_ready, why),
+                13, false));
+        list.addView(text(getString(R.string.voice_about), 13, false));
+    }
+
     private void heading(int res) {
         TextView t = text(getString(res), 13, true);
         t.setPadding(0, dp(20), 0, dp(6));
@@ -163,6 +182,7 @@ public class MainActivity extends Activity {
             });
             list.addView(who);
             list.addView(text(getString(R.string.calls_who_about), 13, false));
+            voiceRow(hub);
         }
 
         heading(R.string.calls_group_computers);

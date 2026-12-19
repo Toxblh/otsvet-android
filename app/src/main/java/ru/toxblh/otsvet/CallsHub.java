@@ -94,6 +94,20 @@ final class CallsHub {
     static final int DENIES = 3;
     static final long DENY_WINDOW_MS = 60 * 60_000L;
     private final CallTracker tracker = new CallTracker();
+    /** The call's voice over Otsvet (VoiceLink): null in the store build. */
+    private VoiceLink voiceLink;
+    /** The voice that runs now: one computer at a time. */
+    private Voice voiceNow;
+
+    private static final class Voice {
+        final Object who;
+        final String call;
+
+        Voice(Object who, String call) {
+            this.who = who;
+            this.call = call;
+        }
+    }
     private final Map<Object, Sub> subs = new LinkedHashMap<>();
     private String btName;
     private boolean watching;
@@ -109,6 +123,24 @@ final class CallsHub {
         this.actions = actions;
         this.watch = watch;
         this.log = log;
+    }
+
+    /** The voice over Otsvet's link; what it says changes the welcome (calls.voice lists otsvet when ready). */
+    synchronized void voiceLink(VoiceLink link) {
+        voiceLink = link;
+    }
+
+    synchronized VoiceLink voiceLink() {
+        return voiceLink;
+    }
+
+    /** The link's readiness changed: each computer in voice hears its setting again, with calls.voice now. */
+    synchronized void voiceChanged() {
+        for (Sub s : new ArrayList<>(subs.values())) {
+            if (CallsConsent.VOICE.equals(mode(s.fp, true))) {
+                s.sink.send(CallsWire.setupSet(CallsConsent.VOICE, welcome(s.fp, true)));
+            }
+        }
     }
 
     CallsConsent consent() {
@@ -409,7 +441,8 @@ final class CallsHub {
     synchronized JSONObject welcome(String fp, boolean secure) {
         if (!known(fp, secure)) return null;
         try {
-            return CallsWire.welcome(consent.mode(fp), actions.can(), false, btName);
+            boolean net = voiceLink != null && voiceLink.ready() && CallsConsent.VOICE.equals(consent.mode(fp));
+            return CallsWire.welcome(consent.mode(fp), actions.can(), net, btName);
         } catch (JSONException impossible) {
             throw new IllegalStateException(impossible);
         }
@@ -437,6 +470,7 @@ final class CallsHub {
     synchronized void left(Object who) {
         Sub s = subs.remove(who);
         if (s == null) return;
+        if (voiceNow != null && voiceNow.who == who) voiceEnd(null);
         if (bt != null) bt.left(s.bt);
         log.line("calls: a computer left (" + subs.size() + " now)");
     }
@@ -467,6 +501,7 @@ final class CallsHub {
     }
 
     private void tell() {
+        if (voiceNow != null && tracker.live(voiceNow.call) == null) voiceEnd("call_ended");
         List<CallTracker.Call> calls = tracker.take();
         log.line("calls: " + CallRedact.calls(calls) + (tracker.muted() ? ", muted" : ""));
         JSONObject msg;
@@ -549,15 +584,75 @@ final class CallsHub {
     }
 
     /**
-     * A {@code call_voice} from a computer: the answer to send, never null. The voice over Otsvet is not in this
-     * version ({@code calls.voice} never lists {@code otsvet}): a computer in {@code voice} hears
-     * {@code voice_unavailable}, anyone else {@code not_allowed}.
+     * A {@code call_voice} from a computer at {@code host} (PROTOCOL.md 5): {@code start} gives {@code ready} with
+     * this end's port and the two keys, or an error; {@code stop} gives {@code stopped}. Only to a computer in
+     * {@code voice}, with the link ready (Shizuku, the modem), one computer at a time.
      */
-    synchronized JSONObject voice(String fp, boolean secure) {
+    synchronized JSONObject voice(Object who, String fp, boolean secure, String host, JSONObject msg) {
         if (!CallsConsent.VOICE.equals(mode(fp, secure))) {
             return CallsWire.error("not_allowed", "call_voice", "This computer does not take this phone's calls.");
         }
-        return CallsWire.error("voice_unavailable", "call_voice",
-                "This version of Otsvet does not carry a call's voice; it goes over Bluetooth.");
+        String what = msg.optString("do", "");
+        if ("stop".equals(what)) {
+            if (voiceNow != null && voiceNow.who == who) {
+                voiceLink.stop();
+                voiceNow = null;
+                log.line("calls: the voice over Otsvet stopped by the computer");
+            }
+            return CallsWire.voiceStopped("stopped");
+        }
+        if (!"start".equals(what)) return CallsWire.error("bad", "call_voice", "do is start or stop");
+        if (voiceLink == null) {
+            return CallsWire.error("voice_unavailable", "call_voice",
+                    "This build of Otsvet carries no call's voice (the full one does, with Shizuku).");
+        }
+        if (!voiceLink.ready()) {
+            return CallsWire.error("voice_unavailable", "call_voice", "Voice over Otsvet: " + voiceLink.why() + ".");
+        }
+        String call = msg.optString("id", "");
+        if (tracker.live(call) == null) return CallsWire.error("no_call", "call_voice", "That call is over.");
+        JSONObject audio = msg.optJSONObject("audio");
+        if (audio == null || !"audio/pcm".equals(audio.optString("codec"))) {
+            return CallsWire.error("codec", "call_voice", "This phone carries plain samples (audio/pcm, 16 kHz) only.");
+        }
+        if (voiceNow != null && voiceNow.who != who) {
+            return CallsWire.error("busy", "call_voice", "Another computer has the call's voice.");
+        }
+        int port = msg.optInt("port", 0);
+        if (port <= 0 || port > 65535) return CallsWire.error("bad", "call_voice", "port");
+        byte[] keyDown = new byte[16];
+        byte[] keyUp = new byte[16];
+        java.security.SecureRandom r = new java.security.SecureRandom();
+        r.nextBytes(keyDown);
+        r.nextBytes(keyUp);
+        int mine;
+        try {
+            mine = voiceLink.start(host, port, keyDown, keyUp);
+        } catch (Exception e) {
+            String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            log.line("calls: the voice over Otsvet did not start: " + cut(why, 200));
+            return CallsWire.error("voice_unavailable", "call_voice", cut(why, 200));
+        }
+        voiceNow = new Voice(who, call);
+        log.line("calls: the voice over Otsvet runs (call " + cut(call, 16) + ")");
+        return CallsWire.voiceReady(call, mine, keyDown, keyUp);
+    }
+
+    private static String cut(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max);
+    }
+
+    /** The voice ends (its call ended, its computer left): the link stopped, the computer told {@code reason}. */
+    private void voiceEnd(String reason) {
+        Voice v = voiceNow;
+        voiceNow = null;
+        if (v == null) return;
+        voiceLink.stop();
+        log.line("calls: the voice over Otsvet ended (" + (reason == null ? "the computer left" : reason) + "): "
+                + voiceLink.state());
+        if (reason == null) return;
+        for (java.util.Map.Entry<Object, Sub> e : subs.entrySet()) {
+            if (e.getKey() == v.who) e.getValue().sink.send(CallsWire.voiceStopped(reason));
+        }
     }
 }

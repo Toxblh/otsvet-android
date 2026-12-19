@@ -19,6 +19,21 @@ android {
 
     buildFeatures {
         buildConfig = true
+        aidl = true
+    }
+
+    // store: for app stores (Google Play's rules): the voice goes over Bluetooth only.
+    // full: also the call's voice over Otsvet (Wi-Fi), through Shizuku (experimental).
+    flavorDimensions = ['dist']
+    productFlavors {
+        store {
+            dimension = 'dist'
+            buildConfigField 'boolean', 'VOICE_OVER_OTSVET', 'false'
+        }
+        full {
+            dimension = 'dist'
+            buildConfigField 'boolean', 'VOICE_OVER_OTSVET', 'true'
+        }
     }
 
     buildTypes {
@@ -53,6 +68,9 @@ java {
 }
 
 dependencies {
+    // Shizuku (full only): VoiceEngine runs with the shell's rights in its user service.
+    fullImplementation 'dev.rikka.shizuku:api:13.1.5'
+    fullImplementation 'dev.rikka.shizuku:provider:13.1.5'
     // JVM tests of the logic that needs no device (./gradlew testDebugUnitTest); org.json is the real one, as
     // Android's is only a stub there.
     testImplementation 'junit:junit:4.13.2'

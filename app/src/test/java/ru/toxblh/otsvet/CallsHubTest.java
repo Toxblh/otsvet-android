@@ -2,8 +2,9 @@
 package ru.toxblh.otsvet;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -63,7 +64,7 @@ public class CallsHubTest {
         assertFalse(r.hub.joined(new Object(), "cc33", true, pc));
         assertEquals("not_allowed for call_cmd", code(r.hub.command(OTHER, true, CallsFakes.example("call_cmd", "answer"))));
         assertEquals("not_allowed for call_cmd", code(r.hub.command(FP, false, CallsFakes.example("call_cmd", "answer"))));
-        assertEquals("not_allowed for call_voice", code(r.hub.voice(OTHER, true)));
+        assertEquals("not_allowed for call_voice", code(r.hub.voice(new Object(), OTHER, true, "192.0.2.1", CallsFakes.example("call_voice", "start"))));
         assertTrue(pc.got.isEmpty());
         assertTrue(r.phone.did.isEmpty());
 
@@ -229,18 +230,116 @@ public class CallsHubTest {
         assertEquals("nobody is left: the telephony is let be", Boolean.FALSE, r.watching);
     }
 
-    /** The voice over Otsvet is not in this version: refused in words, never a pretended ready. */
+    /** A voice link for the tests: ready or not, what it was asked. */
+    static final class FakeVoice implements VoiceLink {
+        boolean ready = true;
+        final java.util.List<String> did = new java.util.ArrayList<>();
+
+        @Override public boolean ready() { return ready; }
+        @Override public String why() { return ready ? null : "Shizuku is not running"; }
+        @Override public int start(String host, int port, byte[] kd, byte[] ku) {
+            did.add("start " + host + " " + port + " " + kd.length + " " + ku.length);
+            return 40123;
+        }
+        @Override public void stop() { did.add("stop"); }
+        @Override public String state() { return "sent 0, heard 0"; }
+        @Override public void setOn(android.app.Activity from, boolean on) { }
+        @Override public boolean on() { return true; }
+        @Override public void onChanged(Changed c) { }
+    }
+
+    private static JSONObject pcmStart(String call) throws Exception {
+        JSONObject m = CallsFakes.example("call_voice", "start");
+        m.put("id", call);
+        m.put("audio", new JSONObject().put("codec", "audio/pcm").put("rate", 16000).put("channels", 1)
+                .put("frame_ms", 20));
+        return m;
+    }
+
+    private static String callId(CallsFakes.Computer pc) throws Exception {
+        for (int i = pc.got.size() - 1; i >= 0; i--) {
+            JSONObject m = pc.got.get(i);
+            if ("calls".equals(m.optString("t")) && m.getJSONArray("calls").length() > 0) {
+                return m.getJSONArray("calls").getJSONObject(0).getString("id");
+            }
+        }
+        throw new AssertionError("no call told: " + pc.got);
+    }
+
+    /** Without a link (the store build) or with one not ready: refused in words, never a pretended ready. */
     @Test
-    public void voiceIsUnavailableInThisVersion() throws Exception {
+    public void voiceIsRefusedWithoutAReadyLink() throws Exception {
         CallsFakes.Rig r = new CallsFakes.Rig().on(FP);
         r.hub.phone(OFFHOOK);
-        JSONObject no = r.hub.voice(FP, true);
+        Object pc = new Object();
+        JSONObject no = r.hub.voice(pc, FP, true, "192.0.2.1", pcmStart("1"));
         assertEquals("voice_unavailable for call_voice", code(no));
         assertEquals(Collections.emptyList(), ProtocolSchema.errors("error", no.toString()));
         assertEquals(0, r.hub.welcome(FP, true).getJSONArray("voice").length());
-        assertEquals("not_allowed for call_voice", code(r.hub.voice(FP, false)));
+        FakeVoice v = new FakeVoice();
+        v.ready = false;
+        r.hub.voiceLink(v);
+        assertEquals(0, r.hub.welcome(FP, true).getJSONArray("voice").length());
+        no = r.hub.voice(pc, FP, true, "192.0.2.1", pcmStart("1"));
+        assertEquals("voice_unavailable for call_voice", code(no));
+        assertTrue(no.getString("detail"), no.getString("detail").contains("Shizuku"));
+        assertEquals("not_allowed for call_voice", code(r.hub.voice(pc, FP, false, "192.0.2.1", pcmStart("1"))));
         r.hub.set(FP, "notify");
-        assertEquals("not_allowed for call_voice", code(r.hub.voice(FP, true)));
+        assertEquals("not_allowed for call_voice", code(r.hub.voice(pc, FP, true, "192.0.2.1", pcmStart("1"))));
+        assertEquals("[]", v.did.toString());
+    }
+
+    /** With a ready link: listed in the welcome, Opus refused as codec, plain samples ready, ended with the call. */
+    @Test
+    public void voiceRunsWithAReadyLinkAndEndsWithTheCall() throws Exception {
+        CallsFakes.Rig r = new CallsFakes.Rig().on(FP);
+        FakeVoice v = new FakeVoice();
+        r.hub.voiceLink(v);
+        assertEquals("otsvet", r.hub.welcome(FP, true).getJSONArray("voice").getString(0));
+        CallsFakes.Computer pc = new CallsFakes.Computer();
+        assertTrue(r.hub.joined(pc, FP, true, pc));
+        r.hub.phone(OFFHOOK);
+        String call = callId(pc);
+        assertEquals("codec for call_voice",
+                code(r.hub.voice(pc, FP, true, "192.0.2.1", CallsFakes.example("call_voice", "start").put("id", call))));
+        assertEquals("no_call for call_voice", code(r.hub.voice(pc, FP, true, "192.0.2.1", pcmStart("99"))));
+        JSONObject ready = r.hub.voice(pc, FP, true, "192.0.2.1", pcmStart(call));
+        assertEquals(ready.toString(), "ready", ready.getString("state"));
+        assertEquals(Collections.emptyList(), ProtocolSchema.errors("call_voice", ready.toString()));
+        assertEquals(40123, ready.getInt("port"));
+        assertEquals(16, java.util.Base64.getDecoder().decode(ready.getString("key")).length);
+        assertNotEquals(ready.getString("key"), ready.getString("key_up"));
+        assertEquals("audio/pcm", ready.getJSONObject("audio").getString("codec"));
+        assertEquals("[start 192.0.2.1 50210 16 16]", v.did.toString());
+        assertEquals("busy for call_voice", code(r.hub.voice(new Object(), FP, true, "192.0.2.2", pcmStart(call))));
+        pc.got.clear();
+        r.hub.phone(IDLE);
+        assertEquals("[start 192.0.2.1 50210 16 16, stop]", v.did.toString());
+        JSONObject stopped = null;
+        for (JSONObject m : pc.got) if ("call_voice".equals(m.optString("t"))) stopped = m;
+        assertNotNull(pc.got.toString(), stopped);
+        assertEquals("call_ended", stopped.getString("reason"));
+        assertEquals(Collections.emptyList(), ProtocolSchema.errors("call_voice", stopped.toString()));
+    }
+
+    /** stop from the computer, and the computer leaving, stop the link. */
+    @Test
+    public void voiceStopsWhenAskedAndWhenTheComputerLeaves() throws Exception {
+        CallsFakes.Rig r = new CallsFakes.Rig().on(FP);
+        FakeVoice v = new FakeVoice();
+        r.hub.voiceLink(v);
+        CallsFakes.Computer pc = new CallsFakes.Computer();
+        r.hub.joined(pc, FP, true, pc);
+        r.hub.phone(OFFHOOK);
+        String call = callId(pc);
+        r.hub.voice(pc, FP, true, "192.0.2.1", pcmStart(call));
+        JSONObject stopped = r.hub.voice(pc, FP, true, "192.0.2.1", CallsFakes.example("call_voice", "stop"));
+        assertEquals("stopped", stopped.getString("state"));
+        assertEquals(2, v.did.size());
+        r.hub.voice(pc, FP, true, "192.0.2.1", pcmStart(call));
+        r.hub.left(pc);
+        assertEquals("stop", v.did.get(v.did.size() - 1));
+        assertEquals(4, v.did.size());
     }
 
     /** What the hub logs of a call and of commands holds no digit of the number and no part of the name. */
