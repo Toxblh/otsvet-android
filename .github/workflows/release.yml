@@ -24,6 +24,9 @@ jobs:
       - name: Tests
         run: ./gradlew --no-daemon testStoreReleaseUnitTest testFullReleaseUnitTest
       - name: Build
+        env:
+          # Error reports (Reports.java): the releases send them; a fork without the secret builds them off.
+          OTSVET_DSN: ${{ secrets.OTSVET_DSN }}
         run: ./gradlew --no-daemon assembleStoreRelease bundleStoreRelease assembleFullRelease
       - name: Sign
         id: sign

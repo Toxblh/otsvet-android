@@ -8,19 +8,41 @@ package ru.toxblh.otsvet;
  */
 final class Log {
     static final String TAG = "Otsvet";
+    /** The last lines, for an error report (Reports scrubs them before anything leaves). */
+    private static final int KEEP = 200;
+    private static final java.util.ArrayDeque<String> LAST = new java.util.ArrayDeque<>();
 
     private Log() {
     }
 
+    private static void keep(char level, String msg) {
+        String line = new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(new java.util.Date())
+                + " " + level + " " + (msg.length() > 500 ? msg.substring(0, 500) : msg);
+        synchronized (LAST) {
+            if (LAST.size() >= KEEP) LAST.removeFirst();
+            LAST.addLast(line);
+        }
+    }
+
+    /** The last log lines, oldest first. */
+    static java.util.List<String> last() {
+        synchronized (LAST) {
+            return new java.util.ArrayList<>(LAST);
+        }
+    }
+
     static void i(String msg) {
+        keep('I', msg);
         android.util.Log.i(TAG, msg);
     }
 
     static void w(String msg) {
+        keep('W', msg);
         android.util.Log.w(TAG, msg);
     }
 
     static void w(String msg, Throwable tr) {
+        keep('W', msg + ": " + tr);
         android.util.Log.w(TAG, msg, tr);
     }
 }

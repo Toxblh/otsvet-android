@@ -70,7 +70,13 @@ tests and otsvet-linux's check their messages against.
 ## Privacy
 
 Numbers and names travel only on a paired TLS connection and never go into a log (a call is logged by its id and
-state, a number by its count of digits). Nothing leaves your network.
+state, a number by its count of digits). Calls, numbers and contacts never leave your network.
+
+The one exception is anonymous error reports, which are on by default. When something fails (a crash, the voice
+that did not start), the release builds send the developers' GlitchTip the following: the app version and variant,
+Android and the model, the state of calls and the voice, the stack, and the last 200 log lines. Numbers, names, ids
+and addresses are taken out of them first. Turn them off on the main screen ("Send anonymous error reports"); a
+build without `OTSVET_DSN` sends nothing.
 
 ## License
 

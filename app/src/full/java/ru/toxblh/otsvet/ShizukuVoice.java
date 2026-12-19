@@ -51,6 +51,7 @@ final class ShizukuVoice implements VoiceLink {
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
+            if (on()) Problems.report("voice", "Shizuku's voice service went away (" + state() + ")");
             service = null;
             bound = new CountDownLatch(1);
             changed.changed();
@@ -67,6 +68,7 @@ final class ShizukuVoice implements VoiceLink {
                 .version(BuildConfig.VERSION_CODE);
         Shizuku.addBinderReceivedListenerSticky(this::bindIfAllowed);
         Shizuku.addBinderDeadListener(() -> {
+            if (service != null) Problems.report("voice", "Shizuku stopped while its voice service was bound");
             service = null;
             bound = new CountDownLatch(1);
             changed.changed();

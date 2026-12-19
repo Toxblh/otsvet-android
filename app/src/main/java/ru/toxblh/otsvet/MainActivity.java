@@ -57,6 +57,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        Reports.install(this);
+        // A debug build's test of the reports: am start -n <pkg>/ru.toxblh.otsvet.MainActivity --ez report_test true
+        if (BuildConfig.DEBUG && getIntent().getBooleanExtra("report_test", false)) {
+            Log.i("reports: a test, call to +7 916 123-45-67 named Test Person from 192.168.5.84");
+            Problems.report("test", "a test report from the app", new IllegalStateException("a test"));
+        }
         setTitle(R.string.app_name);
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
@@ -185,6 +191,15 @@ public class MainActivity extends Activity {
             voiceRow(hub);
         }
 
+        if (Reports.available()) {
+            Switch reports = new Switch(this);
+            reports.setText(R.string.reports_switch);
+            reports.setChecked(Reports.enabled(this));
+            reports.setOnCheckedChangeListener((b, on) -> Reports.setEnabled(this, on));
+            list.addView(reports);
+            list.addView(text(getString(R.string.reports_about), 13, false));
+        }
+
         heading(R.string.calls_group_computers);
         List<Gate.Computer> paired = ControlServer.gate(this).paired();
         if (paired.isEmpty()) list.addView(text(getString(R.string.main_none_paired), 14, false));
@@ -199,12 +214,32 @@ public class MainActivity extends Activity {
 
     private List<String> missing(String[] permissions) {
         List<String> out = new ArrayList<>();
-        for (String p : permissions) if (!Calls.granted(this, p)) out.add(p);
+        for (String p : permissions) if (declared(p) && !Calls.granted(this, p)) out.add(p);
         return out;
+    }
+
+    private java.util.Set<String> declared;
+
+    /** In the merged manifest: the store build has no contacts or call log (app/src/store/AndroidManifest.xml). */
+    private boolean declared(String permission) {
+        if (declared == null) {
+            declared = new java.util.HashSet<>();
+            try {
+                String[] all = getPackageManager().getPackageInfo(getPackageName(),
+                        android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions;
+                if (all != null) declared.addAll(java.util.Arrays.asList(all));
+            } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+                // our own package: always there
+            }
+        }
+        return declared.contains(permission);
     }
 
     /** One permission's row: its name, whether it is granted, and a button to grant it. */
     private void permission(int label, String[] permissions) {
+        boolean any = false;
+        for (String p : permissions) any |= declared(p);
+        if (!any) return;
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         List<String> ask = missing(permissions);

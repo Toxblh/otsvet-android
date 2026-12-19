@@ -38,6 +38,11 @@ final class Calls {
         return c.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
     }
 
+    /** The hub if it was made, without making it (an error report's state). */
+    static CallsHub existing() {
+        return hub;
+    }
+
     /** The hub, or null on a device without phone calls. */
     static CallsHub hub(Context context) {
         CallsHub h = hub;

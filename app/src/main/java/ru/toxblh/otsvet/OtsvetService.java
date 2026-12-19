@@ -55,6 +55,7 @@ public class OtsvetService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        Reports.install(this);
         goForeground();
         if (refused) return;
         running = true;

@@ -631,6 +631,7 @@ final class CallsHub {
         } catch (Exception e) {
             String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             log.line("calls: the voice over Otsvet did not start: " + cut(why, 200));
+            Problems.report("voice", "the voice over Otsvet did not start: " + cut(why, 300), e);
             return CallsWire.error("voice_unavailable", "call_voice", cut(why, 200));
         }
         voiceNow = new Voice(who, call);
@@ -648,8 +649,13 @@ final class CallsHub {
         voiceNow = null;
         if (v == null) return;
         voiceLink.stop();
+        String state = voiceLink.state();
         log.line("calls: the voice over Otsvet ended (" + (reason == null ? "the computer left" : reason) + "): "
-                + voiceLink.state());
+                + state);
+        // A stream that broke ("down: ...", "up: ...") or a session that sent nothing: worth a report.
+        if (state != null && (state.contains(", down: ") || state.contains(", up: ") || state.contains("sent 0,"))) {
+            Problems.report("voice", "the voice over Otsvet " + state);
+        }
         if (reason == null) return;
         for (java.util.Map.Entry<Object, Sub> e : subs.entrySet()) {
             if (e.getKey() == v.who) e.getValue().sink.send(CallsWire.voiceStopped(reason));

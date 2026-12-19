@@ -65,4 +65,6 @@
     <string name="voice_ready">Ready: a computer in “voice” can take the call\'s voice over Wi-Fi.</string>
     <string name="voice_not_ready">Not ready: %1$s.</string>
     <string name="voice_about">Without Bluetooth: the far end\'s voice goes to the computer and its microphone into the call. Needs Shizuku running and a modem that allows it.</string>
+    <string name="reports_switch">Send anonymous error reports</string>
+    <string name="reports_about">When something fails (a crash, the voice that did not start), what went wrong goes to the developers: the app’s version, Android and the model, the state of calls and the voice, the last log lines. Numbers, names and addresses are taken out first.</string>
 </resources>

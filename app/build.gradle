@@ -15,6 +15,11 @@ android {
         targetSdk = 36
         versionCode = 10000
         versionName = '1.0.0'
+        // Anonymous error reports (Reports.java) go only where a DSN is given: OTSVET_DSN (CI's secret), the
+        // otsvetDsn property, or the developer's ~/.otsvet-dsn. Without one the build sends nothing.
+        def dsnFile = new File(System.getProperty('user.home'), '.otsvet-dsn')
+        def dsn = System.getenv('OTSVET_DSN') ?: (project.findProperty('otsvetDsn') ?: (dsnFile.canRead() ? dsnFile.text.trim() : ''))
+        buildConfigField 'String', 'REPORT_DSN', '"' + dsn.replace('\\', '').replace('"', '') + '"'
     }
 
     buildFeatures {
