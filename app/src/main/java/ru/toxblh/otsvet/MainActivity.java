@@ -359,7 +359,7 @@ public class MainActivity extends Activity {
         forget.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage(getString(R.string.main_forget_q, c.name))
                 .setPositiveButton(R.string.main_forget, (d, w) -> {
-                    ControlServer.gate(this).forget(c.fp);
+                    ControlServer.forget(this, c.fp);
                     Calls.refresh(this);   // the setting goes with the pairing (CallsConsent.keep)
                     render();
                 })

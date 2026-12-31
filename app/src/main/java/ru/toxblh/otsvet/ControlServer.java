@@ -49,6 +49,8 @@ final class ControlServer {
 
     private final Context context;
     private final Set<Socket> open = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
+    /** The connections of paired computers, each with its computer's fingerprint. */
+    private static final java.util.Map<Socket, String> WELCOMED = new ConcurrentHashMap<>();
     private SSLServerSocket socket;
     private volatile boolean running;
     private Identity identity;
@@ -255,6 +257,7 @@ final class ControlServer {
                         // A paired computer that asks hears of calls from now on, or, while off, may set them up.
                         if (calls != null && wants(msg, CallsWire.WANT)) calls.joined(conn, fp, true, conn::send);
                         peerFp = fp;
+                        WELCOMED.put(s, fp);
                         Otsvet.connected(fp, true);
                         Log.i("hello from a computer at " + address + " app=" + cut(msg.optString("app"), 60)
                                 + (wants(msg, CallsWire.WANT) ? ", wants calls" : ""));
@@ -291,6 +294,7 @@ final class ControlServer {
             Log.i("connection from " + address + " ended: " + e.getClass().getSimpleName());
         } finally {
             open.remove(s);
+            WELCOMED.remove(s);
             closeQuietly(s);
             if (conn != null) {
                 CallsHub calls = Calls.hub(context);
@@ -298,6 +302,20 @@ final class ControlServer {
             }
             if (peerFp != null) Otsvet.connected(peerFp, false);
         }
+    }
+
+    /**
+     * Forgets a computer: its pairing goes, and its connections end, so that it hears at once (coming back, it is
+     * asked to pair) and does not go on as paired with a phone that answers it nothing.
+     */
+    static void forget(Context context, String fp) {
+        gate(context).forget(fp);
+        // A TLS socket's closing writes to the network: not on the main thread.
+        new Thread(() -> {
+            for (java.util.Map.Entry<Socket, String> e : WELCOMED.entrySet()) {
+                if (e.getValue().equals(fp)) closeQuietly(e.getKey());
+            }
+        }, "otsvet-forget").start();
     }
 
     /** A calls message (PROTOCOL.md 5) from a paired computer: the error to answer with, or null. */
